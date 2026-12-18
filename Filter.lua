@@ -5,6 +5,7 @@ local _, ns = ...
 --
 --   low, high            level range
 --   class                class token, such as "MAGE"
+--   classes              any of these class tokens, when class isn't set
 --   race                 race ID
 --   name, guild, zone    part of that field, lower case
 --   words                each has to appear in the name, guild or zone
@@ -115,7 +116,13 @@ end
 -- The parts of a filter the server always applies exactly.
 function Filter.FitsLevelClassRace(filter, person)
     if filter.low and (person.level < filter.low or person.level > filter.high) then return false end
-    if filter.class and person.class ~= filter.class then return false end
+    if filter.class then
+        if person.class ~= filter.class then return false end
+    elseif filter.classes then
+        local fits = false
+        for _, class in ipairs(filter.classes) do fits = fits or person.class == class end
+        if not fits then return false end
+    end
     if filter.race and person.race ~= Filter.RaceName(filter.race) then return false end
     return true
 end
@@ -163,7 +170,13 @@ function Filter.Describe(filter)
             or ("level %d-%d"):format(filter.low, filter.high)
     end
     if filter.race then parts[#parts + 1] = Filter.RaceName(filter.race) end
-    if filter.class then parts[#parts + 1] = Filter.ClassName(filter.class) end
+    if filter.class then
+        parts[#parts + 1] = Filter.ClassName(filter.class)
+    elseif filter.classes then
+        local names = {}
+        for i, class in ipairs(filter.classes) do names[i] = Filter.ClassName(class) end
+        parts[#parts + 1] = table.concat(names, "/")
+    end
     for _, key in ipairs({ "name", "guild", "zone" }) do
         if filter[key] then parts[#parts + 1] = key .. " " .. filter[key] end
     end

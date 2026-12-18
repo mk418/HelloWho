@@ -19,6 +19,15 @@ Find people and see who's online in WoW Classic Era, past the 50-result limit of
 
 You can search for names, guilds, zones, classes, races and levels, in any combination: `priest 55-60`, `night elf 60`, `stormwind mage`, `55+`. The `/who` forms `n-`, `g-`, `z-`, `r-` and `c-` work too, such as `g-"My Guild"`.
 
+### Forming a group
+
+The **Group** view shows what your group has and needs next to who could join.
+
+- **Choose a group**: pick a dungeon or raid to fill in the levels and roles, then change them as you like.
+- **Roles**: HelloWho guesses everyone's role from their class. Click a member to change it. For raids it also lists the classes you don't have yet.
+- **Who could join**: click Tanks, Healers or Damage. Scan then looks for just those classes and levels, and the search box narrows it further.
+- **Asking**: click someone to put your message in the chat box, and press Enter to send it. Right-click to invite. The list keeps track of who you asked, who replied, who declined and who turned out to be in a group already.
+
 ## Commands
 
 | Command | Effect |
@@ -32,7 +41,9 @@ You can search for names, guilds, zones, classes, races and levels, in any combi
 - Only works on Classic Era, no support for other game versions.
 - The client only accepts a who query from a click or key press, so HelloWho can't scan by itself.
 - `/who` only shows your own faction.
-- The list shows who was seen in the last 15 minutes, so some may have logged off since. Nothing is kept between sessions.
+- The list shows who was seen in the last 15 minutes, so some may have logged off since. It isn't kept between sessions.
+- `/who` doesn't tell someone's role or whether they're in a group. Candidates are people whose class could do it. Anyone inside a dungeon, raid or battleground is greyed out.
+- Who you asked, and the roles you set, are saved for 12 hours.
 
 ## License
 

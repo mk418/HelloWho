@@ -17,12 +17,13 @@ local COLUMNS = {
     { key = "seenAt", title = "Seen", x = 592, width = 44 },
 }
 
-local frame, search, status, countText, scanButton, stopButton, viewButton
-local listView, overview, scroll
+local frame, search, status, countText, scanButton, stopButton
+local scroll
+local views, viewButtons = {}, {}
 local rows, groups = {}, {}
 local found, total = {}, 0
 local sortKey, sortDescending = "level", true
-local showOverview = false
+local currentView = "people"
 
 local function Label(parent, font, x, y, width)
     local text = parent:CreateFontString(nil, "ARTWORK", font)
@@ -38,6 +39,8 @@ local function ClassColour(class)
     if c then return c.r, c.g, c.b end
     return 1, 1, 1
 end
+
+Window.Label, Window.ClassColour = Label, ClassColour
 
 local function SortFound()
     table.sort(found, function(a, b)
@@ -96,7 +99,8 @@ local function DrawList()
 end
 
 local function BuildList()
-    listView = CreateFrame("Frame", nil, frame)
+    local listView = CreateFrame("Frame", nil, frame)
+    views.people = listView
     listView:SetAllPoints()
 
     for _, column in ipairs(COLUMNS) do
@@ -193,7 +197,8 @@ local function DrawOverview()
 end
 
 local function BuildOverview()
-    overview = CreateFrame("Frame", nil, frame)
+    local overview = CreateFrame("Frame", nil, frame)
+    views.overview = overview
     overview:SetAllPoints()
     for i, group in ipairs(GROUPS) do
         Label(overview, "GameFontNormalSmall", group.x, TOP - 2, group.width):SetText(group.title)
@@ -234,15 +239,18 @@ end
 
 function Window:Refresh()
     if not frame or not frame:IsShown() then return end
-    found, total = ns.Store:Find(ns.Filter.Parse(search:GetText()))
+    found, total = ns.Store:Find(self:Filter())
     status:SetText(ns.Scan:Status())
     countText:SetText(#found == total and ("%d seen"):format(total) or ("%d of %d seen"):format(#found, total))
     stopButton:SetShown(ns.Scan:IsActive())
-    viewButton:SetText(showOverview and "Show people" or "Show overview")
-    listView:SetShown(not showOverview)
-    overview:SetShown(showOverview)
-    if showOverview then
+    for name, view in pairs(views) do
+        view:SetShown(name == currentView)
+        viewButtons[name]:SetEnabled(name ~= currentView)
+    end
+    if currentView == "overview" then
         DrawOverview()
+    elseif currentView == "group" then
+        ns.GroupView:Draw(found)
     else
         SortFound()
         DrawList()
@@ -281,20 +289,23 @@ local function Build()
 
     search = CreateFrame("EditBox", "HelloWhoSearchBox", frame, "SearchBoxTemplate")
     search:SetPoint("TOPLEFT", 20, -32)
-    search:SetSize(270, 22)
+    search:SetSize(200, 22)
     search:SetAutoFocus(false)
-    if search.Instructions then search.Instructions:SetText("Name, guild, zone, class, 55-60...") end
+    if search.Instructions then search.Instructions:SetText("Name, guild, zone, 55-60...") end
     search:HookScript("OnTextChanged", function() Window:Refresh() end)
 
-    scanButton = Button("Scan", 90, function() ns.Scan:Step(search:GetText()) end)
+    scanButton = Button("Scan", 84, function() ns.Scan:Step(Window:Filter()) end)
     scanButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    stopButton = Button("Stop", 60, function() ns.Scan:Stop() end)
+    stopButton = Button("Stop", 50, function() ns.Scan:Stop() end)
     stopButton:SetPoint("LEFT", scanButton, "RIGHT", 4, 0)
-    viewButton = Button("Show overview", 120, function()
-        showOverview = not showOverview
-        Window:Refresh()
-    end)
-    viewButton:SetPoint("TOPRIGHT", -14, -32)
+    for i, name in ipairs({ "people", "overview", "group" }) do
+        local button = Button(name:gsub("^%l", string.upper), 76, function()
+            currentView = name
+            Window:Refresh()
+        end)
+        button:SetPoint("TOPRIGHT", -14 - (3 - i) * 78, -32)
+        viewButtons[name] = button
+    end
 
     status = Label(frame, "GameFontHighlightSmall", 16, -66, 500)
     countText = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -302,6 +313,7 @@ local function Build()
 
     BuildList()
     BuildOverview()
+    views.group = ns.GroupView:Build(frame, TOP)
 
     -- Only runs while the window is open: the countdown on the button five
     -- times a second, and the ages in the list twice a minute.
@@ -326,7 +338,13 @@ function Window:ResetPosition()
 end
 
 function Window:IsShown() return frame ~= nil and frame:IsShown() end
-function Window:SearchText() return search and search:GetText() or "" end
+
+-- What the window is looking for now, and so what Scan scans for.
+function Window:Filter()
+    local filter = ns.Filter.Parse(search and search:GetText() or "")
+    if currentView == "group" then ns.Group:Narrow(filter) end
+    return filter
+end
 
 function Window:Show()
     if not frame then Build() end
@@ -339,7 +357,7 @@ function Window:Toggle()
 end
 
 function Window:Search(text)
-    showOverview = false
+    currentView = "people"
     search:SetText(text)
     search:SetCursorPosition(0)
     search:ClearFocus()

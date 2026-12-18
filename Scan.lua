@@ -60,9 +60,10 @@ function Scan.Split(filter)
 end
 
 function Scan:IsActive() return queue ~= nil end
+function Scan:IsForGroup() return queue ~= nil and base.group == true end
 
 function Scan:Stop()
-    queue = nil
+    queue, lastSummary = nil, nil
     ns.Window:Refresh()
 end
 
@@ -100,18 +101,26 @@ local function OnAnswer(filter, scanQueue, infos)
     ns.Window:Refresh()
 end
 
--- One press: start a scan for the search text, or send the next query of the
+-- A query can ask for one class at most, so several need one each.
+local function FirstQueries(filter)
+    if filter.class or not filter.classes then return { filter } end
+    local list = {}
+    for i, class in ipairs(filter.classes) do list[i] = With(filter, { class = class }) end
+    return list
+end
+
+-- One press: start a scan for this filter, or send the next query of the
 -- one running. Does nothing while the server isn't ready.
-function Scan:Step(searchText)
+function Scan:Step(filter)
     if ns.Query:IsPending() or ns.Query:ReadyIn() > 0 then return end
     if not queue then
-        base = Filter.Parse(searchText)
-        queue, done, dropped, incomplete = { base }, 0, false, false
+        base = filter
+        queue, done, dropped, incomplete = FirstQueries(base), 0, false, false
     end
-    local filter, scanQueue = queue[1], queue
-    ns.Query:Send(Filter.ToQuery(filter), function(info)
-        return Filter.FitsLevelClassRace(filter, ns.Store.ToPerson(info))
-    end, function(infos) OnAnswer(filter, scanQueue, infos) end)
+    local current, scanQueue = queue[1], queue
+    ns.Query:Send(Filter.ToQuery(current), function(info)
+        return Filter.FitsLevelClassRace(current, ns.Store.ToPerson(info))
+    end, function(infos) OnAnswer(current, scanQueue, infos) end)
     ns.Window:Refresh()
 end
 

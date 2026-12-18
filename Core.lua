@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.1.0"
+ns.VERSION = "0.2.0"
 
 _G.BINDING_HEADER_HELLOWHO = "HelloWho"
 _G.BINDING_NAME_HELLOWHO_SCAN = "Scan (next query)"
@@ -14,6 +14,7 @@ ns.API = {}
 ns.API.Invite = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
 ns.API.Whisper = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
     or function(name) ChatFrame_OpenChat("/w " .. name .. " ") end
+ns.API.OpenChat = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
 
 ns.eventFrame = CreateFrame("Frame")
 ns.eventHandlers = {}
@@ -41,7 +42,7 @@ end)
 -- already running continues without opening the window.
 function _G.HelloWho_Scan()
     if not ns.Scan:IsActive() then ns.Window:Show() end
-    ns.Scan:Step(ns.Window:SearchText())
+    ns.Scan:Step(ns.Window:Filter())
 end
 
 SLASH_HELLOWHO1 = "/hwho"

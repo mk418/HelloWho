@@ -1,13 +1,14 @@
 # HelloWho — Design Document
 
-A who's-online helper for World of Warcraft Classic Era. Finding people comes first, the overview second.
+A who's-online helper for World of Warcraft Classic Era. Finding people comes first, also to form a group with, the overview second.
 
 ## Design philosophy
 
 1. **One press, one query.** `SendWho` needs a click or key press. HelloWho never hooks other clicks or keys to get more of them.
 2. **Never waste a press.** The button waits out the cooldown, and answers are never thrown away.
 3. **Leave Blizzard's Social window alone.** It is only muted while one of our queries is in flight.
-4. **Recent, not historical.** People drop out after 15 minutes and nothing is saved to disk.
+4. **Recent, not historical.** People drop out after 15 minutes and the list is never saved. Only who was asked for a group, and roles set by hand, are saved, for 12 hours.
+5. **No mass messages.** Asking is one person at a time, and the player presses Enter.
 
 ## How the server behaves
 
@@ -24,3 +25,11 @@ Measured on 1.15.9 on 2026-12-18, with 24 queries:
 A full answer is split by class, then level (60 on its own, the rest in halves), then race, then zone. Only zones where someone has been seen can be tried, so a scan that gets that far says it may be incomplete.
 
 An answer that isn't full is complete. Anyone known who fits its filter but isn't in it has left, and is removed. This only applies to filters on level, class and race.
+
+## Groups
+
+The Group view is the same search with two things added: the classes that can fill the selected role, and the group's levels. A class or level typed in the search box wins over those. A query takes one class, so a scan for healers starts with one query per class.
+
+Roles are guesses. Roles set by hand count first; then each member gets what their class does best while that is still needed, and damage after that.
+
+Someone counts as asked when the whisper started from the Group view is sent, not when it's put in the chat box. Invites, declines and "already in a group" are read from the game's own system messages, whichever way the invite was sent.

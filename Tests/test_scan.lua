@@ -57,6 +57,26 @@ FauxScrollFrame_Update = function() end
 FauxScrollFrame_GetOffset = function() return 0 end
 UnitFactionGroup = function() return "Alliance" end
 Ambiguate = function(n) return (n:gsub("%-.*", "")) end
+time = function() return math.floor(GetTime()) end
+GetRealZoneText = function() return "" end
+ERR_INVITE_PLAYER_S = "You have invited %s to join your group."
+ERR_DECLINE_GROUP_S = "%s declines your group invitation."
+ERR_ALREADY_IN_GROUP_S = "%s is already in a group."
+local units = { player = { "Me", "WARRIOR", 60 } }
+local inRaid = false
+UnitName = function(u) if units[u] then return units[u][1], units[u][4] end end
+UnitClass = function(u) if units[u] then return units[u][2], units[u][2] end end
+UnitLevel = function(u) return units[u][3] end
+IsInRaid = function() return inRaid end
+GetNumGroupMembers = function() local n = 0; for _ in pairs(units) do n = n + 1 end; return n > 1 and n or 0 end
+local chatBox
+ChatFrame_OpenChat = function(t) chatBox = t end
+-- Menus: record the choices so a test can pick one
+local menu
+local function MenuNode()
+    return { CreateTitle = function() end, CreateButton = function(_, label, f) menu[label] = f or true; return MenuNode() end }
+end
+MenuUtil = { CreateContextMenu = function(owner, build) menu = {}; build(owner, MenuNode()) end }
 local whispered
 ChatFrame_SendTell = function(n) whispered = n end
 LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter",
@@ -130,7 +150,7 @@ local function Populate(n)
     end
 end
 
-for _, file in ipairs({ "Core", "Query", "Filter", "Store", "Scan", "Window" }) do
+for _, file in ipairs({ "Core", "Query", "Filter", "Store", "Scan", "Group", "GroupView", "Window" }) do
     assert(loadfile(file .. ".lua"))("HelloWho", ns)
 end
 HelloWhoDB = { probe = {} }
@@ -234,7 +254,7 @@ for _, b in ipairs(buttons) do
     end
 end
 expect("click whispers", whispered ~= nil, true)
-for _, b in ipairs(buttons) do if b.text == "Show overview" then b.scripts.OnClick(b) break end end
+for _, b in ipairs(buttons) do if b.text == "Overview" then b.scripts.OnClick(b) break end end
 for _, b in ipairs(buttons) do
     if b.entry and b.label.text == "Elysium" then
         b.scripts.OnClick(b)
@@ -242,6 +262,102 @@ for _, b in ipairs(buttons) do
         break
     end
 end
+--------------------------------------------------------------------------
+-- Group
+--------------------------------------------------------------------------
+local function Click(label)
+    for _, b in ipairs(buttons) do if b.text == label then b.scripts.OnClick(b, "LeftButton"); return b end end
+    error("no button " .. label)
+end
+Populate(400)
+Advance(16 * 60)
+SlashCmdList.HELLOWHO("x"); named.HelloWhoSearchBox:SetText("")
+Click("Group")
+local settings = ns.Group:Settings()
+expect("starts around your level", settings.low .. "-" .. settings.high, "57-60")
+Click("Choose a group...")
+for label in pairs(menu) do if label:find("^Stratholme") then menu[label]() break end end
+expect("preset levels", settings.low .. "-" .. settings.high, "58-60")
+expect("preset button", menu["Molten Core (40)"] ~= nil, true)
+local members, count = ns.Group:Members()
+expect("warrior guessed as tank", members[1].role, "tank")
+ns.Group:SelectRole("healer")
+before = #sent
+local presses = RunScan()
+expect("healers: one query per class", presses, 3)
+expect("priests first", sent[before + 1], 'c-"Priest" 58-60')
+local expected = 0
+for _, p in ipairs(population) do
+    if p.level >= 58 and (p.filename == "PRIEST" or p.filename == "DRUID" or p.filename == "PALADIN") then expected = expected + 1 end
+end
+local function Candidates()
+    return ns.Group:Candidates((ns.Store:Find(ns.Window:Filter())), (ns.Group:Members()))
+end
+local list = Candidates()
+expect("all healers found", #list, expected)
+expect("other views still see everyone", select(2, Seen("")) >= expected, true)
+
+-- Asking
+local first = list[1].person.name
+ns.Group:Ask(first)
+expect("message in the chat box", chatBox, "/w " .. first .. " Hi! Want to heal Stratholme?")
+expect("not asked until sent", ns.Group:Status(first), nil)
+Fire("CHAT_MSG_WHISPER_INFORM", "hi", first .. "-MirageRaceway")
+expect("asked once sent", ns.Group:Status(first), "whispered")
+expect("asked go below the rest", Candidates()[1].person.name ~= first, true)
+Fire("CHAT_MSG_WHISPER", "sure", first .. "-MirageRaceway")
+expect("reply noticed", ns.Group:Status(first), "replied")
+expect("who replied comes first", Candidates()[1].person.name, first)
+Fire("CHAT_MSG_WHISPER_INFORM", "hi", "Friend")
+Fire("CHAT_MSG_WHISPER", "hi", "Friend")
+expect("other whispers are ignored", ns.Group:Status("Friend"), nil)
+Fire("CHAT_MSG_SYSTEM", "You have invited " .. first .. " to join your group.")
+expect("invite noticed", ns.Group:Status(first), "invited")
+local second = list[2].person.name
+Fire("CHAT_MSG_SYSTEM", second .. " is already in a group.")
+expect("already grouped noticed", ns.Group:Status(second), "in a group")
+list = Candidates()
+expect("unavailable go last", list[#list].person.name, second)
+
+-- Joining
+units.party1 = { first, "PRIEST", 60 }
+Fire("GROUP_ROSTER_UPDATE")
+expect("members aren't candidates", #Candidates(), expected - 1)
+members, count = ns.Group:Members()
+expect("healer filled", count.healer, 1)
+units.party2 = { "Second", "WARRIOR", 60 }
+members, count = ns.Group:Members()
+expect("second warrior is damage", members[3].role, "damage")
+ns.Group:NextRole(members[3])
+members, count = ns.Group:Members()
+expect("role set by hand wins", members[3].role, "tank")
+expect("and the guess makes room", members[1].role, "damage")
+
+-- Raid, settings, messages
+inRaid = true
+units = { raid1 = units.player, raid2 = units.party1 }
+ns.Group:UsePreset(ns.Group.PRESETS[#ns.Group.PRESETS])
+local lacking = table.concat(ns.Group:MissingClasses((ns.Group:Members())), ",")
+expect("missing classes", lacking, "PALADIN,HUNTER,ROGUE,MAGE,WARLOCK,DRUID")
+ns.Group:SetMessage("LF {role} {group}")
+expect("own message", ns.Group:FilledMessage(), "LF heal Naxxramas")
+ns.Group:UsePreset(ns.Group.PRESETS[1])
+expect("message is per group", ns.Group:FilledMessage(), "Hi! Want to heal Ragefire Chasm?")
+ns.Group:SetLevels("20-25")
+expect("own levels", ns.Filter.ToQuery(ns.Scan and ns.Group:Narrow(ns.Filter.Parse("druid"))), 'c-"Druid" 20-25')
+Advance(5); HelloWho_Scan(); Advance(0.3); Advance(0)
+expect("group scan running", ns.Scan:IsForGroup(), true)
+ns.Group:SelectRole("tank")
+expect("other role stops it", ns.Scan:IsActive(), false)
+expect("tanks are warriors and druids", table.concat(ns.Group:Narrow(ns.Filter.Parse("")).classes, ","), "WARRIOR,DRUID")
+for _, p in ipairs(ns.Group.PRESETS) do
+    local size = p.tank + p.healer + p.damage
+    expect(p.name .. " adds up", size == 5 or size == 10 or size == 20 or size == 40, true)
+end
+expect("instance zones", ns.Group.IsInstance("Molten Core"), true)
+now = now + 12 * 3600 + 1
+expect("asked is forgotten after 12 hours", ns.Group:Status(second), nil)
+
 named.HelloWhoWindow.scripts.OnUpdate(nil, 31)
 named.HelloWhoWindow.scripts.OnDragStop(named.HelloWhoWindow)
 expect("position saved", HelloWhoDB.position.x, 1)
