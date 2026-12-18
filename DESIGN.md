@@ -40,4 +40,4 @@ Saved per character name and realm in `HelloWhoDB.known`, without an expiry. Som
 
 Characters of the same player share a `main` key. "Avoid" is set on one character and applies to all linked ones.
 
-The list only shows people on the player's realm and those connected to it.
+The list only shows people of the player's faction, on their realm and those connected to it. Faction is that of the character who met or added them. An opposite-faction alt added by name therefore starts out under the wrong faction, until it's seen from the right one.

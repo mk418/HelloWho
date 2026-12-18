@@ -55,7 +55,8 @@ UISpecialFrames, SlashCmdList = {}, {}
 GameTooltip, GameTooltip_Hide = Widget(), function() end
 FauxScrollFrame_Update = function() end
 FauxScrollFrame_GetOffset = function() return 0 end
-UnitFactionGroup = function() return "Alliance" end
+local faction = "Alliance"
+UnitFactionGroup = function() return faction end
 Ambiguate = function(n) return (n:gsub("%-.*", "")) end
 time = function() return math.floor(GetTime()) end
 GetRealZoneText = function() return "" end
@@ -471,6 +472,16 @@ HelloWhoDB.known["Far-ElsewhereRealm"] = { level = 60 }
 local _, before2 = KnownCount()
 HelloWhoDB.known["Far-ElsewhereRealm"] = nil
 expect("other realms aren't listed", select(2, KnownCount()), before2)
+HelloWhoDB.known["Near-NethergardeKeep"] = { race = "Gnome" }
+expect("connected realms are", select(2, KnownCount()), before2 + 1)
+HelloWhoDB.known["Grunt-MirageRaceway"] = { race = "Orc" }
+expect("the other faction isn't, told by race", select(2, KnownCount()), before2 + 1)
+faction = "Horde"
+expect("on Horde only the Horde one", select(2, KnownCount()), 1)
+Known:Edit("Peon")
+expect("added on Horde is Horde", select(2, KnownCount()), 2)
+faction = "Alliance"
+expect("and stays off the Alliance list", select(2, KnownCount()), before2 + 1)
 Click("Known")
 
 named.HelloWhoWindow.scripts.OnUpdate(nil, 31)

@@ -30,7 +30,7 @@ The **Group** view shows what your group has and needs next to who could join.
 
 ### People you know
 
-The **Known** view lists people you've whispered, invited or grouped with, and anyone you add details to. It's saved for good. Click someone there, or pick *Notes and details* when you right-click them in another view, to add:
+The **Known** view lists people you've whispered, invited or grouped with, and anyone you add details to. It's saved for good, and shows people of your faction on your realm and those connected to it. Click someone there, or pick *Notes and details* when you right-click them in another view, to add:
 
 - a **note**, their **professions** and the **role** they play
 - their **other characters**, when you find out about them

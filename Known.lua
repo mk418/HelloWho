@@ -6,6 +6,7 @@ local _, ns = ...
 --
 -- HelloWhoDB.known["Name-Realm"] = {
 --   level, class, race, guild, zone, lastSeen     what was last seen of them
+--   faction                                       "Alliance" or "Horde"
 --   note, role, avoid, professions = { [name] = true }, main = key   by hand
 --   grouped, lastGrouped, lastWhispered, lastReplied, lastInvited    history
 -- }
@@ -66,6 +67,13 @@ local function CopySeen(record, person)
         if person[field] ~= nil then record[field] = person[field] end
     end
     record.lastSeen = time()
+    -- Who lists, whispers and groups are all limited to one's own faction.
+    record.faction = UnitFactionGroup("player")
+end
+
+-- Nil when it can't be told: saved by 0.3.0 and never seen.
+local function FactionOf(record)
+    return record.faction or record.race and ns.Filter.FactionOfRace(record.race)
 end
 
 -- Class and race never change, so a different one means that somebody else
@@ -96,7 +104,7 @@ end
 function Known:Edit(name)
     local key = self.Key(name)
     if not db[key] then
-        db[key] = {}
+        db[key] = { faction = UnitFactionGroup("player") }
         local person = ns.Store:Get(name)
         if person then CopySeen(db[key], person) end
     end
@@ -217,17 +225,18 @@ end
 -- The list
 --------------------------------------------------------------------------
 
--- Everyone known on the player's realm and those connected to it, as people
--- the filter can read. "online" is the name of the character last seen.
+-- Everyone known of the player's faction, on their realm and those connected
+-- to it, as people the filter can read. "online" is the name of the character last seen.
 function Known:Find(filter)
     local realms = { [OwnRealm()] = true }
     for _, realm in ipairs(GetAutoCompleteRealms and GetAutoCompleteRealms() or {}) do realms[realm] = true end
 
     local online = ns.Store:OnlineNames()
+    local ownFaction = UnitFactionGroup("player")
     local found, total = {}, 0
     for key, record in pairs(db) do
         local realm = key:match("%-(%S+)")
-        if realms[realm] then
+        if realms[realm] and (FactionOf(record) or ownFaction) == ownFaction then
             total = total + 1
             local name = self.Name(key)
             local person = {

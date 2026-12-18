@@ -41,6 +41,14 @@ function Filter.RaceName(race)
     return info and info.raceName or RACES[race]
 end
 
+function Filter.FactionOfRace(raceName)
+    for race = 1, #RACES do
+        if Filter.RaceName(race) == raceName then
+            return (race == 1 or race == 3 or race == 4 or race == 7) and "Alliance" or "Horde"
+        end
+    end
+end
+
 -- The races that can be this class in the player's faction, nil if none can.
 function Filter.RacesFor(class)
     local faction = COMBINATIONS[UnitFactionGroup("player")] or COMBINATIONS.Alliance
