@@ -7,6 +7,7 @@
 ## IconTexture: Interface\AddOns\HelloWho\Icon
 ## Category: Social
 ## X-License: MIT
+## X-Curse-Project-ID: 1884003
 
 Core.lua
 Query.lua
