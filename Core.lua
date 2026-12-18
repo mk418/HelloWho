@@ -1,0 +1,60 @@
+local ADDON_NAME, ns = ...
+ns.ADDON_NAME = ADDON_NAME
+ns.VERSION = "0.1.0"
+
+_G.BINDING_HEADER_HELLOWHO = "HelloWho"
+_G.BINDING_NAME_HELLOWHO_SCAN = "Scan (next query)"
+
+function ns:Print(text)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff80c0ffHelloWho|r " .. tostring(text))
+end
+
+-- Version-sensitive calls, resolved once.
+ns.API = {}
+ns.API.Invite = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+ns.API.Whisper = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+    or function(name) ChatFrame_OpenChat("/w " .. name .. " ") end
+
+ns.eventFrame = CreateFrame("Frame")
+ns.eventHandlers = {}
+
+ns.eventFrame:SetScript("OnEvent", function(_, event, ...)
+    for _, handler in ipairs(ns.eventHandlers[event] or {}) do handler(...) end
+end)
+
+function ns:On(event, fn)
+    if not ns.eventHandlers[event] then
+        ns.eventHandlers[event] = {}
+        ns.eventFrame:RegisterEvent(event)
+    end
+    table.insert(ns.eventHandlers[event], fn)
+end
+
+ns:On("ADDON_LOADED", function(name)
+    if name ~= ADDON_NAME then return end
+    HelloWhoDB = HelloWhoDB or {}
+    HelloWhoDB.probe = nil  -- left behind by the 0.0.1 test version
+end)
+
+-- The key binding calls this straight from the key press, because the client
+-- only accepts a who query from a real click or key press. A scan that is
+-- already running continues without opening the window.
+function _G.HelloWho_Scan()
+    if not ns.Scan:IsActive() then ns.Window:Show() end
+    ns.Scan:Step(ns.Window:SearchText())
+end
+
+SLASH_HELLOWHO1 = "/hwho"
+SLASH_HELLOWHO2 = "/hellowho"
+SlashCmdList["HELLOWHO"] = function(msg)
+    msg = (msg or ""):match("^%s*(.-)%s*$")
+    if msg == "" then
+        ns.Window:Toggle()
+    elseif msg:lower() == "reset" then
+        HelloWhoDB.position = nil
+        ns.Window:ResetPosition()
+    else
+        ns.Window:Show()
+        ns.Window:Search(msg)
+    end
+end

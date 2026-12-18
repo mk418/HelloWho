@@ -1,0 +1,347 @@
+local _, ns = ...
+
+ns.Window = {}
+local Window = ns.Window
+
+local ROWS, ROW_HEIGHT = 18, 17
+local WIDTH, HEIGHT = 680, 432
+local TOP = -92  -- where the headers sit, below the search box and status
+
+local COLUMNS = {
+    { key = "name", title = "Name", x = 14, width = 110 },
+    { key = "level", title = "Level", x = 126, width = 42 },
+    { key = "class", title = "Class", x = 170, width = 66 },
+    { key = "race", title = "Race", x = 238, width = 68 },
+    { key = "zone", title = "Zone", x = 308, width = 136 },
+    { key = "guild", title = "Guild", x = 446, width = 144 },
+    { key = "seenAt", title = "Seen", x = 592, width = 44 },
+}
+
+local frame, search, status, countText, scanButton, stopButton, viewButton
+local listView, overview, scroll
+local rows, groups = {}, {}
+local found, total = {}, 0
+local sortKey, sortDescending = "level", true
+local showOverview = false
+
+local function Label(parent, font, x, y, width)
+    local text = parent:CreateFontString(nil, "ARTWORK", font)
+    text:SetPoint("TOPLEFT", x, y)
+    if width then text:SetWidth(width) end
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(false)
+    return text
+end
+
+local function ClassColour(class)
+    local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if c then return c.r, c.g, c.b end
+    return 1, 1, 1
+end
+
+local function SortFound()
+    table.sort(found, function(a, b)
+        local x, y = a[sortKey] or "", b[sortKey] or ""
+        if x == y then return a.name < b.name end
+        -- People without a guild go last either way round.
+        if x == "" or y == "" then return y == "" end
+        if sortDescending then return x > y end
+        return x < y
+    end)
+end
+
+local function Ago(seenAt)
+    local minutes = math.floor((GetTime() - seenAt) / 60)
+    return minutes < 1 and "now" or minutes .. "m"
+end
+
+--------------------------------------------------------------------------
+-- List
+--------------------------------------------------------------------------
+
+local function ShowMenu(row)
+    local person = row.person
+    MenuUtil.CreateContextMenu(row, function(_, root)
+        root:CreateTitle(person.name)
+        root:CreateButton("Whisper", function() ns.API.Whisper(person.name) end)
+        root:CreateButton("Invite", function() ns.API.Invite(person.name) end)
+        if person.guild then
+            root:CreateButton("Show guild", function() Window:Search(('g-"%s"'):format(person.guild)) end)
+        end
+        if person.zone ~= "" then
+            root:CreateButton("Show zone", function() Window:Search(('z-"%s"'):format(person.zone)) end)
+        end
+    end)
+end
+
+local function DrawList()
+    FauxScrollFrame_Update(scroll, #found, ROWS, ROW_HEIGHT)
+    local offset = FauxScrollFrame_GetOffset(scroll) or 0
+    for i, row in ipairs(rows) do
+        local person = found[i + offset]
+        row.person = person
+        row:SetShown(person ~= nil)
+        if person then
+            row.name:SetText(person.name)
+            row.name:SetTextColor(ClassColour(person.class))
+            row.level:SetText(person.level)
+            row.class:SetText(ns.Filter.ClassName(person.class))
+            row.class:SetTextColor(ClassColour(person.class))
+            row.race:SetText(person.race)
+            row.zone:SetText(person.zone)
+            row.guild:SetText(person.guild or "")
+            row.seenAt:SetText(Ago(person.seenAt))
+        end
+    end
+end
+
+local function BuildList()
+    listView = CreateFrame("Frame", nil, frame)
+    listView:SetAllPoints()
+
+    for _, column in ipairs(COLUMNS) do
+        local header = CreateFrame("Button", nil, listView)
+        header:SetPoint("TOPLEFT", column.x, TOP)
+        header:SetSize(column.width, 16)
+        Label(header, "GameFontNormalSmall", 0, -2, column.width):SetText(column.title)
+        header:SetScript("OnClick", function()
+            if sortKey == column.key then
+                sortDescending = not sortDescending
+            else
+                sortKey = column.key
+                sortDescending = column.key == "level" or column.key == "seenAt"
+            end
+            SortFound()
+            DrawList()
+        end)
+    end
+
+    scroll = CreateFrame("ScrollFrame", "HelloWhoScrollFrame", listView, "FauxScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 12, TOP - 18)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 10)
+    scroll:SetScript("OnVerticalScroll", function(self, offset)
+        FauxScrollFrame_OnVerticalScroll(self, offset, ROW_HEIGHT, DrawList)
+    end)
+
+    for i = 1, ROWS do
+        local row = CreateFrame("Button", nil, listView)
+        row:SetPoint("TOPLEFT", 0, TOP - 18 - (i - 1) * ROW_HEIGHT)
+        row:SetSize(WIDTH - 40, ROW_HEIGHT)
+        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, click)
+            if click == "RightButton" then
+                ShowMenu(self)
+            else
+                ns.API.Whisper(self.person.name)
+            end
+        end)
+        -- The realm is left out of the guild column, so show it here.
+        row:SetScript("OnEnter", function(self)
+            if not self.person.guild then return end
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+            GameTooltip:AddLine(self.person.name, ClassColour(self.person.class))
+            GameTooltip:AddLine(self.person.fullGuild, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+        for _, column in ipairs(COLUMNS) do
+            row[column.key] = Label(row, "GameFontHighlightSmall", column.x, -3, column.width)
+        end
+        rows[i] = row
+    end
+end
+
+--------------------------------------------------------------------------
+-- Overview: totals per class, level, zone and guild for what's found.
+-- Clicking one narrows the search to it.
+--------------------------------------------------------------------------
+
+local function Bracket(person)
+    if person.level >= ns.Filter.MAX_LEVEL then return tostring(ns.Filter.MAX_LEVEL) end
+    local low = math.floor(person.level / 10) * 10
+    return ("%d-%d"):format(math.max(low, 1), low + 9)
+end
+
+local GROUPS = {
+    { title = "Classes", x = 14, width = 120, keyOf = function(p) return p.class end,
+        label = ns.Filter.ClassName, term = ns.Filter.ClassName, colour = true },
+    { title = "Levels", x = 150, width = 90, keyOf = Bracket,
+        term = function(key) return key end,
+        order = function(a, b) return tonumber(a.key:match("^%d+")) > tonumber(b.key:match("^%d+")) end },
+    { title = "Zones", x = 256, width = 190, keyOf = function(p) return p.zone end,
+        term = function(key) return ('z-"%s"'):format(key) end },
+    { title = "Guilds", x = 462, width = 190, keyOf = function(p) return p.guild end,
+        term = function(key) return ('g-"%s"'):format(key) end },
+}
+
+local function DrawOverview()
+    for i, group in ipairs(GROUPS) do
+        local counts = ns.Store.CountBy(found, group.keyOf)
+        if group.order then table.sort(counts, group.order) end
+        for line, button in ipairs(groups[i]) do
+            local entry = counts[line]
+            button.entry = entry
+            button:SetShown(entry ~= nil)
+            if entry then
+                button.count:SetText(entry.count)
+                button.label:SetText(group.label and group.label(entry.key) or entry.key)
+                if group.colour then button.label:SetTextColor(ClassColour(entry.key)) end
+            end
+        end
+    end
+end
+
+local function BuildOverview()
+    overview = CreateFrame("Frame", nil, frame)
+    overview:SetAllPoints()
+    for i, group in ipairs(GROUPS) do
+        Label(overview, "GameFontNormalSmall", group.x, TOP - 2, group.width):SetText(group.title)
+        groups[i] = {}
+        for line = 1, ROWS do
+            local button = CreateFrame("Button", nil, overview)
+            button:SetPoint("TOPLEFT", group.x, TOP - 18 - (line - 1) * ROW_HEIGHT)
+            button:SetSize(group.width, ROW_HEIGHT)
+            button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+            button.count = Label(button, "GameFontHighlightSmall", 0, -3, 28)
+            button.label = Label(button, "GameFontHighlightSmall", 30, -3, group.width - 30)
+            button:SetScript("OnClick", function(self)
+                local current = search:GetText() or ""
+                Window:Search((current .. " " .. group.term(self.entry.key)):match("^%s*(.-)%s*$"))
+            end)
+            groups[i][line] = button
+        end
+    end
+end
+
+--------------------------------------------------------------------------
+-- Window
+--------------------------------------------------------------------------
+
+local function RefreshButton()
+    local wait = ns.Query:ReadyIn()
+    if ns.Query:IsPending() then
+        scanButton:SetText("...")
+        scanButton:Disable()
+    elseif wait > 0 then
+        scanButton:SetText(("Wait %d"):format(math.ceil(wait)))
+        scanButton:Disable()
+    else
+        scanButton:SetText(ns.Scan:IsActive() and "Scan next" or "Scan")
+        scanButton:Enable()
+    end
+end
+
+function Window:Refresh()
+    if not frame or not frame:IsShown() then return end
+    found, total = ns.Store:Find(ns.Filter.Parse(search:GetText()))
+    status:SetText(ns.Scan:Status())
+    countText:SetText(#found == total and ("%d seen"):format(total) or ("%d of %d seen"):format(#found, total))
+    stopButton:SetShown(ns.Scan:IsActive())
+    viewButton:SetText(showOverview and "Show people" or "Show overview")
+    listView:SetShown(not showOverview)
+    overview:SetShown(showOverview)
+    if showOverview then
+        DrawOverview()
+    else
+        SortFound()
+        DrawList()
+    end
+    RefreshButton()
+end
+
+local function Button(text, width, onClick)
+    local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    button:SetSize(width, 22)
+    button:SetText(text)
+    button:SetScript("OnClick", onClick)
+    return button
+end
+
+local function Build()
+    frame = CreateFrame("Frame", "HelloWhoWindow", UIParent, "BasicFrameTemplateWithInset")
+    frame:SetSize(WIDTH, HEIGHT)
+    frame:SetMovable(true)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relativePoint, x, y = self:GetPoint()
+        HelloWhoDB.position = { point = point, relativePoint = relativePoint, x = x, y = y }
+    end)
+    frame:Hide()
+    table.insert(UISpecialFrames, "HelloWhoWindow")
+    Window:ResetPosition()
+
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetPoint("TOP", 0, -5)
+    title:SetText("HelloWho")
+
+    search = CreateFrame("EditBox", "HelloWhoSearchBox", frame, "SearchBoxTemplate")
+    search:SetPoint("TOPLEFT", 20, -32)
+    search:SetSize(270, 22)
+    search:SetAutoFocus(false)
+    if search.Instructions then search.Instructions:SetText("Name, guild, zone, class, 55-60...") end
+    search:HookScript("OnTextChanged", function() Window:Refresh() end)
+
+    scanButton = Button("Scan", 90, function() ns.Scan:Step(search:GetText()) end)
+    scanButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
+    stopButton = Button("Stop", 60, function() ns.Scan:Stop() end)
+    stopButton:SetPoint("LEFT", scanButton, "RIGHT", 4, 0)
+    viewButton = Button("Show overview", 120, function()
+        showOverview = not showOverview
+        Window:Refresh()
+    end)
+    viewButton:SetPoint("TOPRIGHT", -14, -32)
+
+    status = Label(frame, "GameFontHighlightSmall", 16, -66, 500)
+    countText = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    countText:SetPoint("TOPRIGHT", -18, -66)
+
+    BuildList()
+    BuildOverview()
+
+    -- Only runs while the window is open: the countdown on the button five
+    -- times a second, and the ages in the list twice a minute.
+    local sinceButton, sinceList = 0, 0
+    frame:SetScript("OnUpdate", function(_, elapsed)
+        sinceButton, sinceList = sinceButton + elapsed, sinceList + elapsed
+        if sinceList > 30 then
+            sinceList, sinceButton = 0, 0
+            Window:Refresh()
+        elseif sinceButton > 0.2 then
+            sinceButton = 0
+            RefreshButton()
+        end
+    end)
+end
+
+function Window:ResetPosition()
+    if not frame then return end
+    local p = HelloWhoDB.position or { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
+    frame:ClearAllPoints()
+    frame:SetPoint(p.point, UIParent, p.relativePoint, p.x, p.y)
+end
+
+function Window:IsShown() return frame ~= nil and frame:IsShown() end
+function Window:SearchText() return search and search:GetText() or "" end
+
+function Window:Show()
+    if not frame then Build() end
+    frame:Show()
+    self:Refresh()
+end
+
+function Window:Toggle()
+    if self:IsShown() then frame:Hide() else self:Show() end
+end
+
+function Window:Search(text)
+    showOverview = false
+    search:SetText(text)
+    search:SetCursorPosition(0)
+    search:ClearFocus()
+    self:Refresh()
+end

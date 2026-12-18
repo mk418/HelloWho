@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="HELLOWHO_SCAN" header="HELLOWHO" category="HelloWho" default="ALT-O">
+        HelloWho_Scan()
+    </Binding>
+</Bindings>
