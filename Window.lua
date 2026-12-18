@@ -62,8 +62,7 @@ end
 -- List
 --------------------------------------------------------------------------
 
-local function ShowMenu(row)
-    local person = row.person
+local function ShowMenu(row, person)
     MenuUtil.CreateContextMenu(row, function(_, root)
         root:CreateTitle(person.name)
         root:CreateButton("Whisper", function() ns.API.Whisper(person.name) end)
@@ -71,10 +70,27 @@ local function ShowMenu(row)
         if person.guild then
             root:CreateButton("Show guild", function() Window:Search(('g-"%s"'):format(person.guild)) end)
         end
-        if person.zone ~= "" then
+        if person.zone and person.zone ~= "" then
             root:CreateButton("Show zone", function() Window:Search(('z-"%s"'):format(person.zone)) end)
         end
+        root:CreateButton("Notes and details", function() ns.KnownView:OpenDetails(person.name) end)
     end)
+end
+Window.PersonMenu = ShowMenu
+
+-- For rows with a person: the guild with its realm, which the lists leave
+-- out, and what's known about them.
+function Window.PersonTooltip(row)
+    row:SetScript("OnEnter", function(self)
+        local person = self.person
+        local guild = person.fullGuild or person.guild
+        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+        GameTooltip:AddLine(person.name, ClassColour(person.class))
+        if guild and guild ~= "" then GameTooltip:AddLine(guild, 1, 1, 1) end
+        ns.Known:AddToTooltip(person.name)
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", GameTooltip_Hide)
 end
 
 local function DrawList()
@@ -85,7 +101,7 @@ local function DrawList()
         row.person = person
         row:SetShown(person ~= nil)
         if person then
-            row.name:SetText(person.name)
+            row.name:SetText(person.name .. ns.Known:Mark(person.name))
             row.name:SetTextColor(ClassColour(person.class))
             row.level:SetText(person.level)
             row.class:SetText(ns.Filter.ClassName(person.class))
@@ -135,20 +151,12 @@ local function BuildList()
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row:SetScript("OnClick", function(self, click)
             if click == "RightButton" then
-                ShowMenu(self)
+                ShowMenu(self, self.person)
             else
                 ns.API.Whisper(self.person.name)
             end
         end)
-        -- The realm is left out of the guild column, so show it here.
-        row:SetScript("OnEnter", function(self)
-            if not self.person.guild then return end
-            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-            GameTooltip:AddLine(self.person.name, ClassColour(self.person.class))
-            GameTooltip:AddLine(self.person.fullGuild, 1, 1, 1)
-            GameTooltip:Show()
-        end)
-        row:SetScript("OnLeave", GameTooltip_Hide)
+        Window.PersonTooltip(row)
         for _, column in ipairs(COLUMNS) do
             row[column.key] = Label(row, "GameFontHighlightSmall", column.x, -3, column.width)
         end
@@ -251,6 +259,10 @@ function Window:Refresh()
         DrawOverview()
     elseif currentView == "group" then
         ns.GroupView:Draw(found)
+    elseif currentView == "known" then
+        found, total = {}, 0
+        local shown, known = ns.KnownView:Draw(self:Filter())
+        countText:SetText(shown == known and ("%d known"):format(known) or ("%d of %d known"):format(shown, known))
     else
         SortFound()
         DrawList()
@@ -289,21 +301,21 @@ local function Build()
 
     search = CreateFrame("EditBox", "HelloWhoSearchBox", frame, "SearchBoxTemplate")
     search:SetPoint("TOPLEFT", 20, -32)
-    search:SetSize(200, 22)
+    search:SetSize(180, 22)
     search:SetAutoFocus(false)
-    if search.Instructions then search.Instructions:SetText("Name, guild, zone, 55-60...") end
+    if search.Instructions then search.Instructions:SetText("Name, zone, 55-60...") end
     search:HookScript("OnTextChanged", function() Window:Refresh() end)
 
-    scanButton = Button("Scan", 84, function() ns.Scan:Step(Window:Filter()) end)
+    scanButton = Button("Scan", 78, function() ns.Scan:Step(Window:Filter()) end)
     scanButton:SetPoint("LEFT", search, "RIGHT", 10, 0)
-    stopButton = Button("Stop", 50, function() ns.Scan:Stop() end)
+    stopButton = Button("Stop", 46, function() ns.Scan:Stop() end)
     stopButton:SetPoint("LEFT", scanButton, "RIGHT", 4, 0)
-    for i, name in ipairs({ "people", "overview", "group" }) do
-        local button = Button(name:gsub("^%l", string.upper), 76, function()
+    for i, name in ipairs({ "people", "overview", "group", "known" }) do
+        local button = Button(name:gsub("^%l", string.upper), 74, function()
             currentView = name
             Window:Refresh()
         end)
-        button:SetPoint("TOPRIGHT", -14 - (3 - i) * 78, -32)
+        button:SetPoint("TOPRIGHT", -14 - (4 - i) * 76, -32)
         viewButtons[name] = button
     end
 
@@ -314,6 +326,7 @@ local function Build()
     BuildList()
     BuildOverview()
     views.group = ns.GroupView:Build(frame, TOP)
+    views.known = ns.KnownView:Build(frame, TOP)
 
     -- Only runs while the window is open: the countdown on the button five
     -- times a second, and the ages in the list twice a minute.

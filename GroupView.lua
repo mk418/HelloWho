@@ -77,6 +77,7 @@ local function CandidateMenu(row)
         if Group:Status(name) then
             root:CreateButton("Forget that I asked", function() Group:SetStatus(name, nil) end)
         end
+        root:CreateButton("Notes and details", function() ns.KnownView:OpenDetails(name) end)
     end)
 end
 
@@ -88,7 +89,7 @@ local function DrawMembers()
         row.member = member
         row:SetShown(member ~= nil)
         if member then
-            row.name:SetText(member.name)
+            row.name:SetText(member.name .. ns.Known:Mark(member.name))
             row.name:SetTextColor(ns.Window.ClassColour(member.class))
             row.level:SetText(member.level)
             row.role:SetText(ROLE_NAMES[member.role])
@@ -105,7 +106,7 @@ local function DrawCandidates()
         row:SetShown(candidate ~= nil)
         if candidate then
             local person = candidate.person
-            row.name:SetText(person.name)
+            row.name:SetText(person.name .. ns.Known:Mark(person.name))
             row.name:SetTextColor(ns.Window.ClassColour(person.class))
             row.level:SetText(person.level)
             row.class:SetText(ns.Filter.ClassName(person.class))
@@ -155,7 +156,7 @@ function View:Build(frame, top)
         row:SetPoint("TOPLEFT", 14, y - 14 - (i - 1) * ROW_HEIGHT)
         row:SetSize(210, ROW_HEIGHT)
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        row:SetScript("OnClick", function(self) Group:NextRole(self.member) end)
+        row:SetScript("OnClick", function(self) Group:NextRole(self.member.name, self.member.class, self.member.role) end)
         row.name = Label(row, "GameFontHighlightSmall", 4, -3, 112)
         row.level = Label(row, "GameFontHighlightSmall", 120, -3, 24)
         row.role = Label(row, "GameFontHighlightSmall", 148, -3, 60)
@@ -182,8 +183,15 @@ function View:Build(frame, top)
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row:SetScript("OnClick", function(self, click)
-            if click == "RightButton" then CandidateMenu(self) else Group:Ask(self.person.name) end
+            if click == "RightButton" then
+                CandidateMenu(self)
+            elseif ns.Known:IsAvoided(self.person.name) then
+                ns.KnownView:OpenDetails(self.person.name)
+            else
+                Group:Ask(self.person.name)
+            end
         end)
+        ns.Window.PersonTooltip(row)
         for _, column in ipairs(COLUMNS) do
             row[column.key] = Label(row, "GameFontHighlightSmall", column.x - 266, -3, column.width)
         end

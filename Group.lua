@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- The group being put together: what it needs, who's in it, who could join,
--- and who has been asked. What's needed, roles set by hand and who has been
--- asked are saved, the last two for 12 hours.
+-- and who has been asked. What's needed and who has been asked are saved, the
+-- latter for 12 hours.
 
 ns.Group = {}
 local Group = ns.Group
@@ -86,12 +86,11 @@ ns:On("ADDON_LOADED", function(name)
     db = HelloWhoDB.group
     db.messages = db.messages or {}
     db.asked = db.asked or {}
-    db.roles = db.roles or {}
+    db.roles = nil  -- 0.2.0 kept these for 12 hours; now they're in Known
+    db.ownRoles = db.ownRoles or {}
     local oldest = time() - Group.REMEMBER
-    for _, saved in ipairs({ db.asked, db.roles }) do
-        for person, entry in pairs(saved) do
-            if entry.at < oldest then saved[person] = nil end
-        end
+    for person, entry in pairs(db.asked) do
+        if entry.at < oldest then db.asked[person] = nil end
     end
 end)
 
@@ -160,9 +159,17 @@ end
 local function Member(unit)
     local name, realm = UnitName(unit)
     local _, class = UnitClass(unit)
-    if not name or not class then return end
+    if not name or not class or name == UNKNOWNOBJECT then return end
     if realm and realm ~= "" then name = name .. "-" .. realm end
-    return { name = name, class = class, level = UnitLevel(unit) }
+    return { name = name, class = class, race = (UnitRace(unit)), level = UnitLevel(unit) }
+end
+
+-- The player's own roles are kept apart, so that they aren't in their own
+-- list of known people.
+local function SavedRole(name)
+    if name == UnitName("player") then return db.ownRoles[name] end
+    local record = ns.Known:Get(name)
+    return record and record.role
 end
 
 -- Everyone in the group with a role, and how many there are per role. Roles
@@ -180,9 +187,8 @@ function Group:Members()
 
     local need = self:Settings().need
     for _, member in ipairs(members) do
-        local saved = db.roles[member.name]
-        if saved then
-            member.role = saved.role
+        member.role = SavedRole(member.name)
+        if member.role then
             count[member.role] = count[member.role] + 1
         end
     end
@@ -196,11 +202,21 @@ function Group:Members()
     return members, count
 end
 
-function Group:NextRole(member)
-    local options = CAN_BE[member.class]
+-- Steps through the roles someone's class can have. current is the role shown
+-- for them now, when that may be a guess.
+function Group:NextRole(name, class, current)
+    local record = ns.Known:Get(name)
+    class = class or record and record.class or (ns.Store:Get(name) or {}).class
+    local options = CAN_BE[class] or self.ROLES
+    current = current or SavedRole(name)
     local index = 0
-    for i, role in ipairs(options) do if role == member.role then index = i end end
-    db.roles[member.name] = { role = options[index % #options + 1], at = time() }
+    for i, role in ipairs(options) do if role == current then index = i end end
+    local role = options[index % #options + 1]
+    if name == UnitName("player") then
+        db.ownRoles[name] = role
+    else
+        ns.Known:Edit(name).role = role
+    end
     ns.Window:Refresh()
 end
 
@@ -237,7 +253,18 @@ end
 local RANK = { replied = 1, whispered = 3, invited = 3, declined = 5, ["in a group"] = 5 }
 
 -- Leaves out who's in the group already. Who replied comes first, then who
--- can still be asked, then who is waiting, busy or not available.
+-- can still be asked, starting with people who played this role or grouped
+-- with the player before. Then who is waiting, busy or not available, and
+-- last who the player wants to avoid.
+local function Rank(person, status, busy)
+    if ns.Known:IsAvoided(person.name) then return 6 end
+    if status then return RANK[status] end
+    if busy then return 4 end
+    local record = ns.Known:Get(person.name)
+    if record and record.role then return record.role == selectedRole and 1.5 or 2.5 end
+    return record and record.grouped and 1.7 or 2
+end
+
 function Group:Candidates(people, members)
     local inGroup, list = {}, {}
     for _, member in ipairs(members) do inGroup[member.name] = true end
@@ -247,8 +274,9 @@ function Group:Candidates(people, members)
             local busy = Group.IsInstance(person.zone)
             list[#list + 1] = {
                 person = person,
-                status = status or (busy and "in instance") or nil,
-                rank = RANK[status] or (busy and 4) or 2,
+                status = ns.Known:IsAvoided(person.name) and "avoid" or status
+                    or (busy and "in instance") or (ns.Known:Get(person.name) or {}).role,
+                rank = Rank(person, status, busy),
             }
         end
     end
@@ -318,10 +346,34 @@ ns:On("CHAT_MSG_SYSTEM", function(text)
     for _, report in ipairs(REPORTS) do
         local name = report.pattern and text:match(report.pattern)
         if name then
-            Group:SetStatus(Ambiguate(name, "none"), report.status)
+            name = Ambiguate(name, "none")
+            if report.status == "invited" then ns.Known:Invited(name) end
+            Group:SetStatus(name, report.status)
             return
         end
     end
 end)
 
-ns:On("GROUP_ROSTER_UPDATE", function() ns.Window:Refresh() end)
+-- Remember who the player groups with, and warn when someone they want to
+-- avoid comes in. Battlegrounds are full of strangers, so those don't count.
+local together = {}
+
+ns:On("GROUP_ROSTER_UPDATE", function()
+    local _, instanceType = IsInInstance()
+    local now = {}
+    if instanceType ~= "pvp" then
+        for _, member in ipairs((Group:Members())) do
+            if member.name ~= UnitName("player") then
+                now[member.name] = true
+                ns.Known:Grouped(member)
+                if not together[member.name] and ns.Known:IsAvoided(member.name) then
+                    local note = ns.Known:Get(member.name).note
+                    ns:Print(("|cffff6060%s is in your group, and you don't want to interact with them.|r %s")
+                        :format(member.name, note or ""))
+                end
+            end
+        end
+    end
+    together = now
+    ns.Window:Refresh()
+end)

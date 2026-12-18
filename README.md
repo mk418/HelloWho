@@ -28,12 +28,23 @@ The **Group** view shows what your group has and needs next to who could join.
 - **Who could join**: click Tanks, Healers or Damage. Scan then looks for just those classes and levels, and the search box narrows it further.
 - **Asking**: click someone to put your message in the chat box, and press Enter to send it. Right-click to invite. The list keeps track of who you asked, who replied, who declined and who turned out to be in a group already.
 
+### People you know
+
+The **Known** view lists people you've whispered, invited or grouped with, and anyone you add details to. It's saved for good. Click someone there, or pick *Notes and details* when you right-click them in another view, to add:
+
+- a **note**, their **professions** and the **role** they play
+- their **other characters**, when you find out about them
+- that you **don't want to interact with them**. All their characters then get a red cross and go to the bottom of the Group view, and you get a warning in chat when one is in your group.
+
+The search box also finds notes, professions and other characters: `enchanting` lists the enchanters you know, and in the People view the ones seen online.
+
 ## Commands
 
 | Command | Effect |
 | --- | --- |
 | `/hwho` | Open or close the window |
 | `/hwho <search>` | Open the window with a search |
+| `/hwho note <name>` | Open someone's details, also if they weren't seen |
 | `/hwho reset` | Put the window back in the middle |
 
 ## Caveats
@@ -41,9 +52,10 @@ The **Group** view shows what your group has and needs next to who could join.
 - Only works on Classic Era, no support for other game versions.
 - The client only accepts a who query from a click or key press, so HelloWho can't scan by itself.
 - `/who` only shows your own faction.
-- The list shows who was seen in the last 15 minutes, so some may have logged off since. It isn't kept between sessions.
+- The list shows who was seen in the last 15 minutes, so some may have logged off since. Only people you know are kept between sessions.
 - `/who` doesn't tell someone's role or whether they're in a group. Candidates are people whose class could do it. Anyone inside a dungeon, raid or battleground is greyed out.
-- Who you asked, and the roles you set, are saved for 12 hours.
+- Who you asked for a group is cleared after 12 hours.
+- `/who` only gives a name, so someone who renames or transfers becomes a new character. When a name turns up with a different class or race, your details stay under the old name.
 
 ## License
 

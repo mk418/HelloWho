@@ -15,5 +15,7 @@ read_globals = {
     "C_CreatureInfo", "LOCALIZED_CLASS_NAMES_MALE", "RAID_CLASS_COLORS",
     "UnitFactionGroup", "Ambiguate", "UnitName", "UnitClass", "UnitLevel",
     "GetNumGroupMembers", "IsInRaid", "GetRealZoneText", "time",
+    "UnitRace", "IsInInstance", "date", "UNKNOWNOBJECT", "HelloWhoWindow",
+    "GetNormalizedRealmName", "GetRealmName", "GetAutoCompleteRealms",
     "ERR_INVITE_PLAYER_S", "ERR_DECLINE_GROUP_S", "ERR_ALREADY_IN_GROUP_S",
 }

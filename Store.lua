@@ -31,7 +31,25 @@ function Store:Add(list)
     for _, person in ipairs(list) do
         person.seenAt = now
         people[person.key] = person
+        ns.Known:Seen(person)
     end
+end
+
+local function IsRecent(person) return person.seenAt >= GetTime() - Store.MAX_AGE end
+
+-- Someone seen recently, by name.
+function Store:Get(name)
+    for _, person in pairs(people) do
+        if person.name == name and IsRecent(person) then return person end
+    end
+end
+
+function Store:OnlineNames()
+    local names = {}
+    for _, person in pairs(people) do
+        if IsRecent(person) then names[person.name] = true end
+    end
+    return names
 end
 
 -- A complete answer also tells who is gone: anyone we had who fits the
@@ -48,10 +66,9 @@ end
 
 -- Everyone seen recently who fits the filter, and how many there are in all.
 function Store:Find(filter)
-    local oldest = GetTime() - self.MAX_AGE
     local found, total = {}, 0
     for key, person in pairs(people) do
-        if person.seenAt < oldest then
+        if not IsRecent(person) then
             people[key] = nil
         else
             total = total + 1

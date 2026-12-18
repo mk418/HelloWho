@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.0"
+ns.VERSION = "0.3.0"
 
 _G.BINDING_HEADER_HELLOWHO = "HelloWho"
 _G.BINDING_NAME_HELLOWHO_SCAN = "Scan (next query)"
@@ -54,6 +54,9 @@ SlashCmdList["HELLOWHO"] = function(msg)
     elseif msg:lower() == "reset" then
         HelloWhoDB.position = nil
         ns.Window:ResetPosition()
+    elseif msg:lower():match("^note%s") then
+        local name = ns.Known.CleanName(msg:sub(6))
+        if name then ns.KnownView:OpenDetails(name) else ns:Print("use /hwho note <name>") end
     else
         ns.Window:Show()
         ns.Window:Search(msg)

@@ -42,7 +42,7 @@ function methods:GetPoint() return "CENTER", nil, "CENTER", 1, 2 end
 local named, buttons = {}, {}
 CreateFrame = function(kind, name, parent)
     local f = Widget(parent)
-    if name then named[name] = f end
+    if name then named[name] = f; _G[name] = f end
     if kind == "Button" then buttons[#buttons + 1] = f end
     return f
 end
@@ -69,6 +69,12 @@ UnitClass = function(u) if units[u] then return units[u][2], units[u][2] end end
 UnitLevel = function(u) return units[u][3] end
 IsInRaid = function() return inRaid end
 GetNumGroupMembers = function() local n = 0; for _ in pairs(units) do n = n + 1 end; return n > 1 and n or 0 end
+UNKNOWNOBJECT, date = "Unknown", os.date
+UnitRace = function(u) return units[u] and (units[u][5] or "Human") end
+local instanceType = "none"
+IsInInstance = function() return instanceType ~= "none", instanceType end
+GetNormalizedRealmName = function() return "MirageRaceway" end
+GetAutoCompleteRealms = function() return { "MirageRaceway", "NethergardeKeep" } end
 local chatBox
 ChatFrame_OpenChat = function(t) chatBox = t end
 -- Menus: record the choices so a test can pick one
@@ -150,7 +156,7 @@ local function Populate(n)
     end
 end
 
-for _, file in ipairs({ "Core", "Query", "Filter", "Store", "Scan", "Group", "GroupView", "Window" }) do
+for _, file in ipairs({ "Core", "Query", "Filter", "Store", "Known", "Scan", "Group", "GroupView", "KnownView", "Window" }) do
     assert(loadfile(file .. ".lua"))("HelloWho", ns)
 end
 HelloWhoDB = { probe = {} }
@@ -328,7 +334,7 @@ expect("healer filled", count.healer, 1)
 units.party2 = { "Second", "WARRIOR", 60 }
 members, count = ns.Group:Members()
 expect("second warrior is damage", members[3].role, "damage")
-ns.Group:NextRole(members[3])
+ns.Group:NextRole(members[3].name, members[3].class, members[3].role)
 members, count = ns.Group:Members()
 expect("role set by hand wins", members[3].role, "tank")
 expect("and the guess makes room", members[1].role, "damage")
@@ -357,6 +363,115 @@ end
 expect("instance zones", ns.Group.IsInstance("Molten Core"), true)
 now = now + 12 * 3600 + 1
 expect("asked is forgotten after 12 hours", ns.Group:Status(second), nil)
+
+--------------------------------------------------------------------------
+-- Known people
+--------------------------------------------------------------------------
+local Known = ns.Known
+local function KnownCount(text) local f, t = Known:Find(ns.Filter.Parse(text or "")); return #f, t end
+inRaid = false
+units = { player = units.raid1 }
+HelloWhoDB.known = {}
+Fire("ADDON_LOADED", "HelloWho")
+Populate(40)
+Advance(16 * 60)
+Click("Known")
+named.HelloWhoSearchBox:SetText("")
+RunScan()
+expect("scanning saves nobody", KnownCount(), 0)
+Fire("CHAT_MSG_WHISPER", "buy gold", "Spammer-MirageRaceway")
+expect("being whispered saves nobody", KnownCount(), 0)
+
+local someone = population[1]
+Fire("CHAT_MSG_WHISPER_INFORM", "hi", someone.fullName .. "-MirageRaceway")
+expect("whispering someone does", KnownCount(), 1)
+expect("with what the scan saw", Known:Get(someone.fullName).level, someone.level)
+Fire("CHAT_MSG_WHISPER", "hi", someone.fullName .. "-MirageRaceway")
+expect("reply saved", Known:Get(someone.fullName).lastReplied ~= nil, true)
+
+-- Grouping
+units.party1 = { "Buddy", "MAGE", 30 }
+Fire("GROUP_ROSTER_UPDATE"); Fire("GROUP_ROSTER_UPDATE")
+expect("grouping counts once", Known:Get("Buddy").grouped, 1)
+expect("you aren't in your own list", Known:Get("Me"), nil)
+now = now + 4 * 3600
+Fire("GROUP_ROSTER_UPDATE")
+expect("another day counts again", Known:Get("Buddy").grouped, 2)
+instanceType = "pvp"
+units.party2 = { "Stranger", "MAGE", 60 }
+Fire("GROUP_ROSTER_UPDATE")
+expect("battlegrounds don't count", Known:Get("Stranger"), nil)
+instanceType, units.party2, units.party1 = "none", nil, nil
+Fire("GROUP_ROSTER_UPDATE")
+
+-- The details panel
+SlashCmdList.HELLOWHO("note buddy")
+expect("details open by name", named.HelloWhoDetails.title.text, "Buddy")
+local function Leave(box, text) box.text = text; box.scripts.OnEditFocusLost(box) end
+Leave(named.HelloWhoNote, " Makes bags ")
+expect("note saved", Known:Get("Buddy").note, "Makes bags")
+Known:Get("Buddy").professions = { Tailoring = true, Enchanting = true }
+expect("search finds notes", KnownCount("bags"), 1)
+expect("search finds professions and class", KnownCount("enchanting mage"), 1)
+expect("class still has to fit", KnownCount("enchanting priest"), 0)
+Leave(named.HelloWhoAlt, "buddyalt")
+expect("alt linked", Known:AltNames("Buddy"), "Buddyalt")
+expect("alt found by name of the other", KnownCount("buddyalt"), 2)
+expect("unknown level doesn't match", KnownCount("buddy 1-60"), 1)
+SlashCmdList.HELLOWHO("note thrum"); Leave(named.HelloWhoAlt, "Third")
+SlashCmdList.HELLOWHO("note buddyalt"); Leave(named.HelloWhoAlt, "third")
+expect("linking joins both sets", Known:AltNames("Buddy"), "Buddyalt, Third, Thrum")
+Leave(named.HelloWhoAlt, "not a name"); Leave(named.HelloWhoAlt, "123"); Leave(named.HelloWhoAlt, "")
+expect("nonsense isn't linked", #Known:Alts("Buddy"), 3)
+Known:Unlink(Known.Name(Known:Get("Buddy").main))
+local linked = 0
+for _, n in ipairs({ "Buddy", "Buddyalt", "Third", "Thrum" }) do linked = linked + #Known:Alts(n) end
+expect("unlinking the main keeps the rest together", linked, 6)
+
+-- Avoiding
+Known:Link("Buddy", "Third")
+Known:Edit("Third").avoid = true
+expect("avoid covers alts", Known:IsAvoided("Buddy"), true)
+printed = {}
+units.party1 = { "Buddy", "MAGE", 30 }
+Fire("GROUP_ROSTER_UPDATE"); Fire("GROUP_ROSTER_UPDATE")
+expect("warned once", #printed, 1)
+expect("warning names them", printed[1]:find("Buddy is in your group", 1, true) ~= nil, true)
+units.party1 = nil
+Click("Group")
+Populate(40)
+ns.Group:SetLevels("1-60"); ns.Group:SelectRole("damage"); Advance(5); RunScan()
+local avoided = Candidates()[1].person.name
+Known:Edit(avoided).avoid = true
+list = Candidates()
+expect("avoided go last", list[#list].person.name, avoided)
+expect("and are marked", list[#list].status, "avoid")
+local liked = list[5].person
+Known:Edit(liked.name).role = "damage"
+expect("people who played this role go first", Candidates()[1].person.name, liked.name)
+
+-- Somebody else with the same name
+Known:Edit(liked.name).note = "Great player"
+for _, p in ipairs(population) do
+    if p.fullName == liked.name then p.raceStr, p.filename, p.classStr = "Night Elf", "DRUID", "Druid" end
+end
+Advance(5); named.HelloWhoSearchBox:SetText("druid"); RunScan()
+expect("new owner of a name starts fresh", Known:Get(liked.name), nil)
+named.HelloWhoSearchBox:SetText("")
+expect("the old note is kept", KnownCount("great"), 1)
+
+-- Forget needs a second click
+SlashCmdList.HELLOWHO("note buddy")
+Click("Forget")
+expect("first click only asks", Known:Get("Buddy") ~= nil, true)
+Click("Click to confirm")
+expect("second click forgets", Known:Get("Buddy"), nil)
+expect("other characters stay", Known:Get("Buddyalt") ~= nil, true)
+HelloWhoDB.known["Far-ElsewhereRealm"] = { level = 60 }
+local _, before2 = KnownCount()
+HelloWhoDB.known["Far-ElsewhereRealm"] = nil
+expect("other realms aren't listed", select(2, KnownCount()), before2)
+Click("Known")
 
 named.HelloWhoWindow.scripts.OnUpdate(nil, 31)
 named.HelloWhoWindow.scripts.OnDragStop(named.HelloWhoWindow)

@@ -8,7 +8,8 @@ local _, ns = ...
 --   classes              any of these class tokens, when class isn't set
 --   race                 race ID
 --   name, guild, zone    part of that field, lower case
---   words                each has to appear in the name, guild or zone
+--   words                each has to appear in the name, guild or zone, or in
+--                        what the player wrote down about them
 
 ns.Filter = {}
 local Filter = ns.Filter
@@ -115,7 +116,7 @@ end
 
 -- The parts of a filter the server always applies exactly.
 function Filter.FitsLevelClassRace(filter, person)
-    if filter.low and (person.level < filter.low or person.level > filter.high) then return false end
+    if filter.low and (not person.level or person.level < filter.low or person.level > filter.high) then return false end
     if filter.class then
         if person.class ~= filter.class then return false end
     elseif filter.classes then
@@ -134,7 +135,7 @@ function Filter.Matches(filter, person)
     if filter.zone and not Contains(person.zone, filter.zone) then return false end
     for _, word in ipairs(filter.words) do
         if not (Contains(person.name, word) or Contains(person.guild, word)
-                or Contains(person.zone, word)) then
+                or Contains(person.zone, word) or ns.Known:Mentions(person.name, word)) then
             return false
         end
     end

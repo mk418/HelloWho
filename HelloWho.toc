@@ -2,7 +2,7 @@
 ## Title: HelloWho
 ## Notes: Find people and see who's online in Classic Era, past the 50-result limit of /who.
 ## Author: Drikk
-## Version: 0.2.0
+## Version: 0.3.0
 ## SavedVariables: HelloWhoDB
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
 ## Category: Social
@@ -12,7 +12,9 @@ Core.lua
 Query.lua
 Filter.lua
 Store.lua
+Known.lua
 Scan.lua
 Group.lua
 GroupView.lua
+KnownView.lua
 Window.lua
