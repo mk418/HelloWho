@@ -8,7 +8,7 @@ Find people and see who's online in WoW Classic Era, past the 50-result limit of
 
 1. Drop `HelloWho` into `Interface/AddOns`.
 2. Type `/hwho` and press **Scan**. Keep pressing **Scan next** until the scan is done.
-3. `ALT-O` does the same as the Scan button, also while the window is closed. Change it under *Key Bindings > AddOns > HelloWho*.
+3. `ALT-O` does the same as the Scan button, also while the window is closed. Change it under *Key Bindings > AddOns > HelloWho*. If the key does nothing, bind it there yourself.
 
 ## Using it
 
