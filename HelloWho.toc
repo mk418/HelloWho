@@ -4,7 +4,7 @@
 ## Author: Drikk
 ## Version: 0.3.0
 ## SavedVariables: HelloWhoDB
-## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
+## IconTexture: Interface\AddOns\HelloWho\Icon
 ## Category: Social
 ## X-License: MIT
 
