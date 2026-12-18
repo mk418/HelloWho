@@ -1,0 +1,22 @@
+# BigWigs packager config. Used by the release workflow.
+
+package-as: HelloWho
+
+# Files that should NOT end up in the released zip.
+ignore:
+    - .gitignore
+    - .luacheckrc
+    - .pkgmeta
+    - .github
+    - DESIGN.md
+    - README.md
+    - Tests
+    # Project image for CurseForge. Icon.tga is what the game loads, so that
+    # one has to ship.
+    - HelloWho.png
+
+# Written by .github/changelog.sh in the release workflow, which leaves out
+# commit trailers. Never committed.
+manual-changelog:
+    filename: CHANGELOG.md
+    markup-type: markdown
