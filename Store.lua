@@ -5,7 +5,7 @@ local _, ns = ...
 ns.Store = {}
 local Store = ns.Store
 
-Store.MAX_AGE = 15 * 60
+Store.MAX_AGE = 60 * 60
 
 local people = {}
 

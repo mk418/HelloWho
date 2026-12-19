@@ -12,7 +12,7 @@ Find people and see who's online in WoW Classic Era, past the 50-result limit of
 
 ## Using it
 
-- **Scan**: asks the server who's online. When an answer is full, HelloWho splits the question by class, level, race and, as a last resort, zone. Each press sends one query, and the server accepts one about every 5 seconds.
+- **Scan**: asks the server who's online. When an answer is full, HelloWho splits the question by class, level, race, letters in the name and, as a last resort, zone. Each press sends one query, and the server accepts one about every 5 seconds.
 - **Search**: filters the people already seen as you type. Scan with something in the box and it scans for just that, which takes far fewer presses.
 - **People**: click a column to sort. Click a person to whisper them, right-click for more.
 - **Overview**: totals per class, level, zone and guild. Click one to narrow the search to it.
@@ -52,7 +52,7 @@ The search box also finds notes, professions and other characters: `enchanting` 
 - Only works on Classic Era, no support for other game versions.
 - The client only accepts a who query from a click or key press, so HelloWho can't scan by itself.
 - `/who` only shows your own faction.
-- The list shows who was seen in the last 15 minutes, so some may have logged off since. Only people you know are kept between sessions.
+- The list shows who was seen in the last hour, so some may have logged off since. Only people you know are kept between sessions.
 - `/who` doesn't tell someone's role or whether they're in a group. Candidates are people whose class could do it. Anyone inside a dungeon, raid or battleground is greyed out.
 - Who you asked for a group is cleared after 12 hours.
 - `/who` only gives a name, so someone who renames or transfers becomes a new character. When a name turns up with a different class or race, your details stay under the old name.

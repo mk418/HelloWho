@@ -207,9 +207,23 @@ population = { population[1], population[2], population[3] }
 RunScan()
 expect("people who left are removed", Seen(), 3)
 
+-- One crowded class and race: split by name, which also reaches zones where
+-- nobody was seen before
+Advance(61 * 60)
+population = {}
+for i = 1, 120 do
+    population[i] = { fullName = "Br" .. ("aeiouy"):sub(i % 6 + 1, i % 6 + 1) .. "k" .. i, filename = "WARRIOR",
+        classStr = "Warrior", raceStr = "Human", level = 60, area = "Zone" .. i, fullGuildName = "" }
+end
+SlashCmdList.HELLOWHO("human warrior 60")
+expect("crowded group: one query plus one per letter", RunScan(), 7)
+expect("crowded group: everyone found", Seen(), 120)
+expect("says some may be missing", ns.Scan:Status():find("A few people may be missing", 1, true) ~= nil, true)
+named.HelloWhoSearchBox:SetText("")
+
 -- Targeted: only asks for what's typed
 Populate(400)
-Advance(16 * 60)
+Advance(61 * 60)
 expect("old sightings expire", Seen(), 0)
 SlashCmdList.HELLOWHO("mage 60")
 local nMage = RunScan()
@@ -277,7 +291,7 @@ local function Click(label)
     error("no button " .. label)
 end
 Populate(400)
-Advance(16 * 60)
+Advance(61 * 60)
 SlashCmdList.HELLOWHO("x"); named.HelloWhoSearchBox:SetText("")
 Click("Group")
 local settings = ns.Group:Settings()
@@ -375,7 +389,7 @@ units = { player = units.raid1 }
 HelloWhoDB.known = {}
 Fire("ADDON_LOADED", "HelloWho")
 Populate(40)
-Advance(16 * 60)
+Advance(61 * 60)
 Click("Known")
 named.HelloWhoSearchBox:SetText("")
 RunScan()

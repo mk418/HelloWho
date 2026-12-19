@@ -10,6 +10,9 @@ local Filter = ns.Filter
 local queue          -- filters still to send; nil when no scan is running
 local base, done, dropped, incomplete, lastSummary
 
+-- Nearly every name has one of these in it.
+local NAME_LETTERS = { "a", "e", "i", "o", "u", "y" }
+
 local function With(filter, changes)
     local copy = {}
     for key, value in pairs(filter) do copy[key] = value end
@@ -48,6 +51,11 @@ function Scan.Split(filter)
         return parts, true
     end
 
+    if not filter.name then
+        for _, letter in ipairs(NAME_LETTERS) do parts[#parts + 1] = With(filter, { name = letter }) end
+        return parts, false
+    end
+
     -- Zones can't be listed in full, so use the ones where we've seen anyone.
     if not filter.zone then
         local zones = ns.Store.CountBy((ns.Store:Find({ words = {} })), function(p) return p.zone end)
@@ -71,7 +79,7 @@ local function Finish()
     queue = nil
     local found = ns.Store:Find(base)
     lastSummary = ("Scan done: %d found (%s)."):format(#found, Filter.Describe(base))
-    if incomplete then lastSummary = lastSummary .. " Too crowded to list everyone." end
+    if incomplete then lastSummary = lastSummary .. " A few people may be missing." end
     if not ns.Window:IsShown() then ns:Print(lastSummary) end
 end
 
