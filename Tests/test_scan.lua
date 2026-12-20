@@ -145,12 +145,18 @@ local races = { WARRIOR = { "Human", "Dwarf", "Night Elf", "Gnome" }, PALADIN = 
 local classes = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "MAGE", "WARLOCK", "DRUID" }
 local zones = { "Stormwind City", "Ironforge", "Winterspring", "Westfall" }
 local guilds = { "", "Elysium-Mirage Raceway", "The Night Watch-Nethergarde Keep" }
+local CONSONANTS, VOWELS = "bdfgklmnrstvz", "aeiouy"
 local function Populate(n)
     population = {}
     math.randomseed(7)
     for i = 1, n do
         local class = classes[math.random(#classes)]
-        population[i] = { fullName = "Player" .. i, filename = class, classStr = LOCALIZED_CLASS_NAMES_MALE[class],
+        local name = ""
+        for _ = 1, math.random(2, 3) do
+            local c, v = math.random(#CONSONANTS), math.random(#VOWELS)
+            name = name .. CONSONANTS:sub(c, c) .. VOWELS:sub(v, v)
+        end
+        population[i] = { fullName = name:sub(1, 1):upper() .. name:sub(2) .. i, filename = class, classStr = LOCALIZED_CLASS_NAMES_MALE[class],
             raceStr = races[class][math.random(#races[class])],
             level = math.random() < 0.5 and 60 or math.random(59),
             area = zones[math.random(#zones)], fullGuildName = guilds[math.random(#guilds)] }
@@ -218,7 +224,39 @@ end
 SlashCmdList.HELLOWHO("human warrior 60")
 expect("crowded group: one query plus one per letter", RunScan(), 7)
 expect("crowded group: everyone found", Seen(), 120)
-expect("says some may be missing", ns.Scan:Status():find("A few people may be missing", 1, true) ~= nil, true)
+expect("everyone found, so no warning", ns.Scan:Status():find("missing", 1, true), nil)
+
+-- A letter still crowded: split into letter pairs, which reach everyone,
+-- also in zones where nobody was seen before
+Advance(61 * 60)
+population = {}
+local consonants = "bcdfghjklmnpqrstvwxz"
+for i = 1, 130 do
+    local before, after = (i % 20) + 1, (i // 20) % 20 + 1
+    population[i] = { fullName = consonants:sub(before, before):upper() .. "a" .. consonants:sub(after, after) .. i,
+        filename = "WARRIOR", classStr = "Warrior", raceStr = "Human", level = 60,
+        area = i <= 120 and "Ironforge" or "Darkshore", fullGuildName = "" }
+end
+SlashCmdList.HELLOWHO("human warrior 60")
+expect("crowded letter: one query, six letters, 51 pairs", RunScan(), 58)
+expect("crowded letter: everyone found", Seen(), 130)
+expect("crowded letter: no warning", ns.Scan:Status():find("missing", 1, true), nil)
+
+-- Too crowded even by letter pair and zone: a genuine gap, named once
+Advance(61 * 60)
+population = {}
+for i = 1, 130 do
+    population[i] = { fullName = "Bar" .. i, filename = "WARRIOR", classStr = "Warrior", raceStr = "Human",
+        level = 60, area = i <= 120 and "Ironforge" or "Darkshore", fullGuildName = "" }
+end
+local printedBefore = #printed
+SlashCmdList.HELLOWHO("human warrior 60")
+RunScan()
+expect("genuine gap: some not found", Seen() < 130, true)
+expect("genuine gap: names the groups", ns.Scan:Status(),
+    ("Scan done: %d found (level 60, Human, Warrior). Some may be missing from level 60, Human, Warrior, name ba and 1 more group (see chat).")
+        :format((Seen())))
+expect("genuine gap: each group listed in chat", #printed, printedBefore + 3)
 named.HelloWhoSearchBox:SetText("")
 
 -- Targeted: only asks for what's typed

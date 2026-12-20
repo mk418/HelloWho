@@ -22,7 +22,7 @@ Measured on 1.15.9 on 2026-12-18, with 24 queries:
 
 ## Scanning
 
-A full answer is split by class, then level (60 on its own, the rest in halves), then race, then letters in the name (a, e, i, o, u, y), then zone. A few names have none of those letters, and only zones where someone has been seen can be tried, so a scan that gets as far as names says a few people may be missing.
+A full answer is split by class, then level (60 on its own, the rest in halves), then race, then letters in the name (a, e, i, o, u, y), then letter pairs, then zone. A few names have none of those letters; that gap is too small to warn about. A full letter is split into that letter followed by each letter of a to z, and each letter of a to z followed by it: 51 queries that together reach every name with that letter, except where its only neighbours are accented letters. Only zones where someone has been seen can be tried, so when a pair's answer is still full, the scan ends by naming that group as one where people may be missing. With more than one such group, the status line names the first and the chat lists them all.
 
 An answer that isn't full is complete. Anyone known who fits its filter but isn't in it has left, and is removed. This only applies to filters on level, class and race.
 

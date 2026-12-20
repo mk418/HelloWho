@@ -8,10 +8,12 @@ local Scan = ns.Scan
 local Filter = ns.Filter
 
 local queue          -- filters still to send; nil when no scan is running
-local base, done, dropped, incomplete, lastSummary
+local base, done, dropped, gaps, lastSummary
 
--- Nearly every name has one of these in it.
+-- Nearly every name has one of these in it. The few that don't are not
+-- worth warning about.
 local NAME_LETTERS = { "a", "e", "i", "o", "u", "y" }
+local ALPHABET = "abcdefghijklmnopqrstuvwxyz"
 
 local function With(filter, changes)
     local copy = {}
@@ -53,7 +55,24 @@ function Scan.Split(filter)
 
     if not filter.name then
         for _, letter in ipairs(NAME_LETTERS) do parts[#parts + 1] = With(filter, { name = letter }) end
-        return parts, false
+        return parts, true
+    end
+
+    -- A name with this letter is at least two long, so the letter has a
+    -- neighbour: every such name holds the letter and then another, or
+    -- another and then the letter.
+    if #filter.name == 1 then
+        local seen = {}
+        for i = 1, #ALPHABET do
+            local other = ALPHABET:sub(i, i)
+            for _, pair in ipairs({ filter.name .. other, other .. filter.name }) do
+                if not seen[pair] then
+                    seen[pair] = true
+                    parts[#parts + 1] = With(filter, { name = pair })
+                end
+            end
+        end
+        return parts, true
     end
 
     -- Zones can't be listed in full, so use the ones where we've seen anyone.
@@ -75,12 +94,32 @@ function Scan:Stop()
     ns.Window:Refresh()
 end
 
+-- A full answer that the next queries may not cover. Noted once per group,
+-- without the zone the scan added, as zones are themselves the fallback.
+local function NoteGap(filter)
+    local group = With(filter, { zone = base.zone })
+    if not base.zone then group.zone = nil end
+    local text = Filter.Describe(group)
+    for _, known in ipairs(gaps) do
+        if known == text then return end
+    end
+    gaps[#gaps + 1] = text
+end
+
 local function Finish()
     queue = nil
     local found = ns.Store:Find(base)
     lastSummary = ("Scan done: %d found (%s)."):format(#found, Filter.Describe(base))
-    if incomplete then lastSummary = lastSummary .. " A few people may be missing." end
-    if not ns.Window:IsShown() then ns:Print(lastSummary) end
+    if #gaps > 0 then
+        lastSummary = lastSummary .. (" Some may be missing from %s%s."):format(gaps[1],
+            #gaps > 1 and (" and %d more group%s (see chat)"):format(#gaps - 1, #gaps > 2 and "s" or "") or "")
+    end
+    if #gaps > 1 or not ns.Window:IsShown() then
+        ns:Print(lastSummary)
+        if #gaps > 1 then
+            for _, text in ipairs(gaps) do ns:Print("  Still 50 or more: " .. text) end
+        end
+    end
 end
 
 local function OnAnswer(filter, scanQueue, infos)
@@ -98,7 +137,7 @@ local function OnAnswer(filter, scanQueue, infos)
             table.remove(queue, 1)
             if full then
                 local parts, covers = Scan.Split(filter)
-                if not covers then incomplete = true end
+                if not covers then NoteGap(filter) end
                 for i, part in ipairs(parts or {}) do table.insert(queue, i, part) end
             end
             if #queue == 0 then Finish() end
@@ -123,7 +162,7 @@ function Scan:Step(filter)
     if ns.Query:IsPending() or ns.Query:ReadyIn() > 0 then return end
     if not queue then
         base = filter
-        queue, done, dropped, incomplete = FirstQueries(base), 0, false, false
+        queue, done, dropped, gaps = FirstQueries(base), 0, false, {}
     end
     local current, scanQueue = queue[1], queue
     ns.Query:Send(Filter.ToQuery(current), function(info)
