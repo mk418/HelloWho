@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.3.1"
+ns.VERSION = "0.3.2"
 
 _G.BINDING_HEADER_HELLOWHO = "HelloWho"
 _G.BINDING_NAME_HELLOWHO_SCAN = "Scan (next query)"
