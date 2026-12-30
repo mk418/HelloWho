@@ -26,6 +26,10 @@ A full answer is split by class, then level (60 on its own, the rest in halves),
 
 An answer that isn't full is complete. Anyone known who fits its filter but isn't in it has left, and is removed. This only applies to filters on level, class and race.
 
+## Small window
+
+Closing the main window during a scan opens a small one with the status, the number found, and Scan, Stop and Open. It closes when the main window opens or the scan is stopped, and keeps the result after the scan until it's closed. The key scans in whichever window is shown, and opens the main window when neither is. It isn't closed by Escape, so it stays while playing.
+
 ## Groups
 
 The Group view is the same search with two things added: the classes that can fill the selected role, and the group's levels. A class or level typed in the search box wins over those. A query takes one class, so a scan for healers starts with one query per class.

@@ -114,7 +114,7 @@ local function Finish()
         lastSummary = lastSummary .. (" Some may be missing from %s%s."):format(gaps[1],
             #gaps > 1 and (" and %d more group%s (see chat)"):format(#gaps - 1, #gaps > 2 and "s" or "") or "")
     end
-    if #gaps > 1 or not ns.Window:IsShown() then
+    if #gaps > 1 or not (ns.Window:IsShown() or ns.Mini:IsShown()) then
         ns:Print(lastSummary)
         if #gaps > 1 then
             for _, text in ipairs(gaps) do ns:Print("  Still 50 or more: " .. text) end

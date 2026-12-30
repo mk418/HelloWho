@@ -38,10 +38,10 @@ ns:On("ADDON_LOADED", function(name)
 end)
 
 -- The key binding calls this straight from the key press, because the client
--- only accepts a who query from a real click or key press. A scan that is
--- already running continues without opening the window.
+-- only accepts a who query from a real click or key press. With neither
+-- window shown it opens the main one; otherwise it scans in the one shown.
 function _G.HelloWho_Scan()
-    if not ns.Scan:IsActive() then ns.Window:Show() end
+    if not ns.Window:IsShown() and not ns.Mini:IsShown() then ns.Window:Show() end
     ns.Scan:Step(ns.Window:Filter())
 end
 
@@ -52,8 +52,9 @@ SlashCmdList["HELLOWHO"] = function(msg)
     if msg == "" then
         ns.Window:Toggle()
     elseif msg:lower() == "reset" then
-        HelloWhoDB.position = nil
+        HelloWhoDB.position, HelloWhoDB.miniPosition = nil, nil
         ns.Window:ResetPosition()
+        ns.Mini:ResetPosition()
     elseif msg:lower():match("^note%s") then
         local name = ns.Known.CleanName(msg:sub(6))
         if name then ns.KnownView:OpenDetails(name) else ns:Print("use /hwho note <name>") end

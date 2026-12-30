@@ -19,3 +19,4 @@ Group.lua
 GroupView.lua
 KnownView.lua
 Window.lua
+Mini.lua

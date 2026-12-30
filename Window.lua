@@ -231,21 +231,25 @@ end
 -- Window
 --------------------------------------------------------------------------
 
-local function RefreshButton()
+-- Also used by the small window's Scan button.
+function Window.ShowScanState(button)
     local wait = ns.Query:ReadyIn()
     if ns.Query:IsPending() then
-        scanButton:SetText("...")
-        scanButton:Disable()
+        button:SetText("...")
+        button:Disable()
     elseif wait > 0 then
-        scanButton:SetText(("Wait %d"):format(math.ceil(wait)))
-        scanButton:Disable()
+        button:SetText(("Wait %d"):format(math.ceil(wait)))
+        button:Disable()
     else
-        scanButton:SetText(ns.Scan:IsActive() and "Scan next" or "Scan")
-        scanButton:Enable()
+        button:SetText(ns.Scan:IsActive() and "Scan next" or "Scan")
+        button:Enable()
     end
 end
 
+local function RefreshButton() Window.ShowScanState(scanButton) end
+
 function Window:Refresh()
+    ns.Mini:Refresh()
     if not frame or not frame:IsShown() then return end
     found, total = ns.Store:Find(self:Filter())
     status:SetText(ns.Scan:Status())
@@ -292,6 +296,12 @@ local function Build()
         HelloWhoDB.position = { point = point, relativePoint = relativePoint, x = x, y = y }
     end)
     frame:Hide()
+    -- Closed mid-scan: the small window carries on. Not when the whole
+    -- interface is hidden (Alt-Z), which hides this window too.
+    frame:HookScript("OnShow", function() ns.Mini:Hide() end)
+    frame:HookScript("OnHide", function(self)
+        if ns.Scan:IsActive() and not self:IsShown() then ns.Mini:Show() end
+    end)
     table.insert(UISpecialFrames, "HelloWhoWindow")
     Window:ResetPosition()
 

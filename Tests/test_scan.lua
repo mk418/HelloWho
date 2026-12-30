@@ -28,8 +28,16 @@ function methods:SetScript(e, f) self.scripts[e] = f end
 methods.HookScript = methods.SetScript
 function methods:IsShown() return self.shown end
 methods.IsVisible = methods.IsShown
-function methods:Show() self.shown = true end
-function methods:Hide() self.shown = false end
+function methods:Show()
+    if self.shown then return end
+    self.shown = true
+    if self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function methods:Hide()
+    if not self.shown then return end
+    self.shown = false
+    if self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function methods:SetShown(v) assert(type(v) == "boolean"); self.shown = v end
 function methods:SetText(t)
     self.text = tostring(t)
@@ -163,7 +171,7 @@ local function Populate(n)
     end
 end
 
-for _, file in ipairs({ "Core", "Query", "Filter", "Store", "Known", "Scan", "Group", "GroupView", "KnownView", "Window" }) do
+for _, file in ipairs({ "Core", "Query", "Filter", "Store", "Known", "Scan", "Group", "GroupView", "KnownView", "Window", "Mini" }) do
     assert(loadfile(file .. ".lua"))("HelloWho", ns)
 end
 HelloWhoDB = { probe = {} }
@@ -296,6 +304,51 @@ HelloWho_Scan()
 expect("press during cooldown ignored", #sent, before)
 ns.Scan:Stop()
 expect("stop", ns.Scan:IsActive(), false)
+
+--------------------------------------------------------------------------
+-- Small window
+--------------------------------------------------------------------------
+local function MiniButton(label)
+    for _, b in ipairs(buttons) do
+        if b.parent == named.HelloWhoMini and b.text == label then return b end
+    end
+end
+Advance(5)
+named.HelloWhoWindow:Hide()
+expect("closed without a scan: no small window", ns.Mini:IsShown(), false)
+Populate(400)
+Advance(61 * 60)
+SlashCmdList.HELLOWHO("")
+named.HelloWhoSearchBox:SetText("")
+Press()
+expect("scan running", ns.Scan:IsActive(), true)
+named.HelloWhoWindow:Hide()
+expect("closed mid-scan: small window", ns.Mini:IsShown(), true)
+expect("small window shows the status", named.HelloWhoMini ~= nil, true)
+Advance(5)
+local printedBefore2 = #printed
+repeat Press(); Advance(5) until not ns.Scan:IsActive()
+expect("key goes on without the main window", named.HelloWhoWindow:IsShown(), false)
+expect("small window keeps the result", ns.Mini:IsShown(), true)
+expect("result not repeated in chat", #printed, printedBefore2)
+expect("everyone found from the small window", Seen(), 400)
+Press()
+expect("key starts a new scan in the small window", named.HelloWhoWindow:IsShown() or not ns.Scan:IsActive(), false)
+MiniButton("Stop").scripts.OnClick(MiniButton("Stop"))
+expect("stop closes the small window", ns.Mini:IsShown(), false)
+Advance(5); Press()
+expect("key opens the main window again", named.HelloWhoWindow:IsShown(), true)
+named.HelloWhoWindow:Hide()
+expect("small window back", ns.Mini:IsShown(), true)
+named.HelloWhoMini:Hide()
+Advance(5); Press()
+expect("small window closed mid-scan: key opens the main window", named.HelloWhoWindow:IsShown(), true)
+expect("and the scan goes on", ns.Scan:IsActive(), true)
+named.HelloWhoWindow:Hide()
+MiniButton("Open").scripts.OnClick(MiniButton("Open"))
+expect("open shows the main window", named.HelloWhoWindow:IsShown(), true)
+expect("and hides the small one", ns.Mini:IsShown(), false)
+ns.Scan:Stop()
 
 --------------------------------------------------------------------------
 -- Window
